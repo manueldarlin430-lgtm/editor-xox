@@ -95,16 +95,44 @@ function drawTransformedSource(
       ? Math.max(canvasW / drawSrcW, canvasH / drawSrcH)
       : Math.min(canvasW / drawSrcW, canvasH / drawSrcH);
 
-  if (clip.kind === 'image' && clip.kenBurns && mode === 'contain') {
-    const ease = 0.5 - 0.5 * Math.cos(Math.min(1, Math.max(0, progress)) * Math.PI);
-    scale *= 1 + ease * 0.11;
-  } else if (clip.kind === 'image' && clip.kenBurns && mode === 'cover') {
-    const ease = 0.5 - 0.5 * Math.cos(Math.min(1, Math.max(0, progress)) * Math.PI);
-    scale *= 1.02 + ease * 0.08;
+  const clampedP = Math.min(1, Math.max(0, progress));
+  const ease = 0.5 - 0.5 * Math.cos(clampedP * Math.PI);
+  const motion = clip.motion;
+
+  let offsetX = 0;
+  let offsetY = 0;
+
+  if (clip.kind === 'image' && mode === 'contain') {
+    if (motion === 'kenBurnsIn') {
+      scale *= 1 + ease * 0.12;
+    } else if (motion === 'kenBurnsOut') {
+      scale *= 1.13 - ease * 0.12;
+    } else if (motion === 'panLeft') {
+      scale *= 1.14;
+      offsetX = (0.5 - ease) * canvasW * 0.08;
+    } else if (motion === 'panRight') {
+      scale *= 1.14;
+      offsetX = (ease - 0.5) * canvasW * 0.08;
+    } else if (motion === 'parallax') {
+      scale *= 1.1 + ease * 0.07;
+      offsetX = (ease - 0.5) * canvasW * 0.05;
+      offsetY = (0.5 - ease) * canvasH * 0.04;
+    } else if (motion !== 'none' && clip.kenBurns) {
+      scale *= 1 + ease * 0.11;
+    }
+  } else if (clip.kind === 'image' && mode === 'cover') {
+    if (motion === 'parallax') {
+      // Slower opposing background drift creates gentle depth/parallax
+      scale *= 1.08 + ease * 0.04;
+      offsetX = (0.5 - ease) * canvasW * 0.025;
+      offsetY = (ease - 0.5) * canvasH * 0.02;
+    } else if (motion !== 'none' && clip.kenBurns) {
+      scale *= 1.02 + ease * 0.08;
+    }
   }
 
   ctx.save();
-  ctx.translate(canvasW / 2, canvasH / 2);
+  ctx.translate(canvasW / 2 + offsetX, canvasH / 2 + offsetY);
   ctx.rotate((rot * Math.PI) / 180);
   ctx.scale(clip.flipX ? -scale : scale, scale);
   ctx.drawImage(el, -srcW / 2, -srcH / 2, srcW, srcH);

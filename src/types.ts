@@ -1,5 +1,6 @@
 export type TabId =
   | 'inicio'
+  | 'pelicula'
   | 'editar'
   | 'subtitulos'
   | 'texto'
@@ -113,6 +114,14 @@ export const GOLD_TURQ_PALETTE = ['#F5C542', '#19D3C5', '#FFFFFF'];
 
 export type ExportQuality = 'light' | '720p' | '1080p' | '4k';
 
+export type ClipMotion =
+  | 'kenBurnsIn'
+  | 'kenBurnsOut'
+  | 'panLeft'
+  | 'panRight'
+  | 'parallax'
+  | 'none';
+
 export interface MediaClip {
   id: string;
   name: string;
@@ -125,6 +134,7 @@ export interface MediaClip {
   rotation: 0 | 90 | 180 | 270;
   flipX: boolean;
   kenBurns: boolean;
+  motion?: ClipMotion;
   volume: number;
 }
 

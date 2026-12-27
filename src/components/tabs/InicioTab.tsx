@@ -1,5 +1,5 @@
 import React from 'react';
-import { FolderOpen, ImagePlus, Music, Plus, Trash2 } from 'lucide-react';
+import { Clapperboard, FolderOpen, ImagePlus, Music, Plus, Trash2 } from 'lucide-react';
 import { VIDEO_TEMPLATES } from '../../templates';
 import { formatTime, getProjectDuration, type ProjectData, type VideoTemplate } from '../../types';
 
@@ -11,6 +11,7 @@ interface InicioTabProps {
   onDeleteProject: (id: string) => void;
   onApplyTemplate: (template: VideoTemplate) => void;
   onCreateTestImage: () => void;
+  onOpenMovieMode: () => void;
   isBusy: boolean;
 }
 
@@ -22,6 +23,7 @@ export const InicioTab: React.FC<InicioTabProps> = ({
   onDeleteProject,
   onApplyTemplate,
   onCreateTestImage,
+  onOpenMovieMode,
   isBusy,
 }) => {
   return (
@@ -36,6 +38,16 @@ export const InicioTab: React.FC<InicioTabProps> = ({
             Todo se guarda en tu aparato. Sin cuenta, sin pagos y sin subir archivos a servidores.
           </p>
         </div>
+
+        <button
+          type="button"
+          onClick={onOpenMovieMode}
+          disabled={isBusy}
+          className="min-h-[60px] w-full flex items-center justify-center gap-3 rounded-2xl bg-gradient-to-r from-[#F5C542] to-[#19D3C5] px-5 py-3.5 text-base font-extrabold text-[#090B0F] hover:brightness-105 active:scale-[0.99] transition shadow-lg shadow-[#19D3C5]/15 disabled:opacity-50"
+        >
+          <Clapperboard className="h-5 w-5 shrink-0" />
+          <span className="text-center leading-tight">Crear película / anime / documental</span>
+        </button>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <button

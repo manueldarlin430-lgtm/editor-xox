@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Clapperboard,
   Download,
   HelpCircle,
   Home,
@@ -20,6 +21,7 @@ import { ExportarTab } from './components/tabs/ExportarTab';
 import { ImagenIATab } from './components/tabs/ImagenIATab';
 import { ImagenTab } from './components/tabs/ImagenTab';
 import { InicioTab } from './components/tabs/InicioTab';
+import { PeliculaTab } from './components/tabs/PeliculaTab';
 import { SonidoTab } from './components/tabs/SonidoTab';
 import { SubtitulosTab } from './components/tabs/SubtitulosTab';
 import { TextoTab } from './components/tabs/TextoTab';
@@ -57,6 +59,7 @@ import {
 
 const TABS: Array<{ id: TabId; label: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'inicio', label: 'Inicio', icon: Home },
+  { id: 'pelicula', label: 'Película', icon: Clapperboard },
   { id: 'editar', label: 'Editar', icon: Scissors },
   { id: 'subtitulos', label: 'Subtítulos', icon: Subtitles },
   { id: 'texto', label: 'Texto', icon: Type },
@@ -553,6 +556,19 @@ export default function App() {
     }
   };
 
+  const handleUseMovieAsProject = async (movieProject: ProjectData) => {
+    setIsPlaying(false);
+    const list = saveProject(movieProject);
+    setActiveProjectId(movieProject.id);
+    setProjects(list);
+    setProject(movieProject);
+    setSelectedClipId(movieProject.clips[0]?.id || null);
+    setCurrentTime(0);
+    setMediaVersion((v) => v + 1);
+    setActiveTab('editar');
+    notify(`Película "${movieProject.name}" cargada en la línea de tiempo.`);
+  };
+
   const handleCycleFormat = () => {
     const order: AspectFormat[] = ['9:16', '16:9', '1:1'];
     const idx = order.indexOf(project.format);
@@ -670,16 +686,17 @@ export default function App() {
         </div>
       </header>
 
-      {/* Scrollable 8-Tab Bar */}
+      {/* Scrollable 10-Tab Bar */}
       <nav
         aria-label="Pestañas del editor"
         className="sticky top-14 z-30 bg-[#0E1118]/95 backdrop-blur-md border-b border-[#1E2330]"
       >
-        <div className="mx-auto max-w-7xl px-2 sm:px-4 overflow-x-auto no-scrollbar">
-          <div className="flex items-center gap-1 min-w-max py-1.5">
+        <div className="mx-auto max-w-7xl px-2 sm:px-4 overflow-x-auto">
+          <div className="flex items-center gap-1.5 min-w-max py-1.5">
             {TABS.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
+              const isMovie = tab.id === 'pelicula';
               return (
                 <button
                   key={tab.id}
@@ -687,8 +704,10 @@ export default function App() {
                   onClick={() => setActiveTab(tab.id)}
                   className={`min-h-[42px] px-3 rounded-xl flex items-center gap-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition ${
                     active
-                      ? 'bg-[#F5C542]/15 text-[#F5C542] border border-[#F5C542]/40'
-                      : 'text-[#9CA3B5] border border-transparent hover:bg-[#171C28] hover:text-[#F4F1EA]'
+                      ? 'bg-[#F5C542]/20 text-[#F5C542] border border-[#F5C542]/55'
+                      : isMovie
+                        ? 'bg-[#19D3C5]/12 text-[#7EF0E6] border border-[#19D3C5]/40 hover:bg-[#19D3C5]/20'
+                        : 'text-[#9CA3B5] border border-transparent hover:bg-[#171C28] hover:text-[#F4F1EA]'
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
@@ -776,7 +795,16 @@ export default function App() {
                 onDeleteProject={handleDeleteProject}
                 onApplyTemplate={handleApplyTemplate}
                 onCreateTestImage={handleCreateTestImage}
+                onOpenMovieMode={() => setActiveTab('pelicula')}
                 isBusy={isBusy}
+              />
+            )}
+
+            {activeTab === 'pelicula' && (
+              <PeliculaTab
+                baseSubtitleStyle={project.subtitleStyle}
+                isOnline={isOnline}
+                onUseAsProject={handleUseMovieAsProject}
               />
             )}
 

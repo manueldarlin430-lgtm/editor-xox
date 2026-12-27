@@ -1,4 +1,4 @@
-const CACHE_NAME = 'editor-xox-v5';
+const CACHE_NAME = 'editor-xox-v7';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -31,31 +31,20 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
+  // Network-first so updates show right away, falling back to cache when offline
+  event.respondWith(
+    fetch(request)
+      .then((response) => {
+        if (response.ok && response.type === 'basic') {
           const clone = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-          return response;
-        })
-        .catch(() => caches.match(request).then((res) => res || caches.match('/index.html')))
-    );
-    return;
-  }
-
-  event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request)
-        .then((response) => {
-          if (response.ok && response.type === 'basic') {
-            const clone = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-          }
-          return response;
-        })
-        .catch(() => cached);
-    })
+        }
+        return response;
+      })
+      .catch(() =>
+        caches.match(request).then((cached) =>
+          cached || (request.mode === 'navigate' ? caches.match('/index.html') : cached)
+        )
+      )
   );
 });
