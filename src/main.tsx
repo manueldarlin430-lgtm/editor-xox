@@ -3,12 +3,12 @@ import App from './App.tsx';
 import './index.css';
 
 if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
-  window.addEventListener('load', () => {
+  const hadController = !!navigator.serviceWorker.controller; let refreshing = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadController || refreshing) return; refreshing = true; window.location.reload(); }); window.addEventListener('load', () => {
     navigator.serviceWorker
-      .register('./sw.js', { scope: './' })
+      .register('./sw.js', { scope: './', updateViaCache: 'none' })
       .then((reg) => reg.update().catch(() => undefined))
       .catch(() => undefined);
-  });
+
 }
 
 createRoot(document.getElementById('root')!).render(<App />);
