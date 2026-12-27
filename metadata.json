@@ -1,0 +1,6 @@
+{
+  "name": "EDITOR XOX",
+  "description": "Editor de videos personal en español, gratuito y 100% local en tu teléfono o computadora. Sin cuentas, sin claves API y sin marca de agua.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": []
+}
