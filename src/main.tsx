@@ -7,7 +7,7 @@ if ('serviceWorker' in navigator && window.location.protocol.startsWith('http'))
     navigator.serviceWorker
       .register('./sw.js', { scope: './', updateViaCache: 'none' })
       .then((reg) => reg.update().catch(() => undefined))
-      .catch(() => undefined);
+      .catch(() => undefined); });
 
 }
 
