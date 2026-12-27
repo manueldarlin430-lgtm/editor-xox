@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EDITOR XOX — Limpiar caché</title></head>
+<body style="font-family:system-ui;background:#0b0b0f;color:#fff;padding:24px">
+<h1>Limpiando la caché vieja…</h1><p id="msg">Espera unos segundos. No se borran tus proyectos ni tus datos guardados, solo la caché de las páginas.</p>
+<p><a style="color:#ffd60a" href="./?v=10-20261227">Abrir EDITOR XOX</a></p>
+<script>
+(async () => {
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.filter(r => new URL(r.scope).pathname === '/').map(r => r.unregister()));
+    }
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    }
+    document.getElementById('msg').textContent = 'Listo. Abriendo EDITOR XOX…';
+  } catch (e) { document.getElementById('msg').textContent = 'No se pudo limpiar todo, pero igual abriremos EDITOR XOX…'; }
+  setTimeout(() => location.replace('./?v=10-20261227'), 800);
+})();
+</script></body></html>
