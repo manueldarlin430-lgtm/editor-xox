@@ -1,5 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Mic, Music, Play, Square, Trash2, Upload, Volume2 } from 'lucide-react';
+import { Mic, Music, Play, Square, Subtitles, Trash2, Upload, Volume2 } from 'lucide-react';
+import { VoiceGallery } from '../VoiceGallery';
+import {
+  getSpanishVoices,
+  getVoicePreset,
+  isSpeechSynthesisAvailable,
+  matchVoiceForPreset,
+} from '../../engine/voiceGallery';
 import { formatTime, type ProjectData, type SoundSettings } from '../../types';
 
 interface SonidoTabProps {
@@ -9,27 +16,7 @@ interface SonidoTabProps {
   onSaveRecordedVoice: (blob: Blob, name: string) => void;
   onClearMusic: () => void;
   onClearVoice: () => void;
-}
-
-function scoreFemaleSpanishVoice(voice: SpeechSynthesisVoice): number {
-  const lang = voice.lang.toLowerCase();
-  if (!lang.startsWith('es')) return -1;
-  const name = voice.name.toLowerCase();
-  let score = 10;
-  if (
-    /sabina|helena|laura|monica|mónica|paulina|lupe|penelope|sofia|sofía|lucia|lucía|carmen|elena|valentina|female|mujer|femenin|paloma|conchita|mia|marisol|rosa|salome|ximena|camila|dalia/.test(
-      name
-    )
-  ) {
-    score += 50;
-  }
-  if (/google español|microsoft sabina|microsoft helena|paulina|monica/.test(name)) {
-    score += 20;
-  }
-  if (lang === 'es-mx' || lang === 'es-es' || lang === 'es-us') {
-    score += 5;
-  }
-  return score;
+  onSeek?: (time: number) => void;
 }
 
 export const SonidoTab: React.FC<SonidoTabProps> = ({
@@ -39,9 +26,11 @@ export const SonidoTab: React.FC<SonidoTabProps> = ({
   onSaveRecordedVoice,
   onClearMusic,
   onClearVoice,
+  onSeek,
 }) => {
   const { sound } = project;
   const musicInputRef = useRef<HTMLInputElement>(null);
+  const micSectionRef = useRef<HTMLElement>(null);
 
   const [recording, setRecording] = useState(false);
   const [recSeconds, setRecSeconds] = useState(0);
@@ -51,37 +40,38 @@ export const SonidoTab: React.FC<SonidoTabProps> = ({
   const timerRef = useRef<number | null>(null);
 
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [speaking, setSpeaking] = useState(false);
+  const [speakingMode, setSpeakingMode] = useState<'none' | 'text' | 'subs'>('none');
+  const [activeSubLineIdx, setActiveSubLineIdx] = useState<number>(-1);
   const [ttsStatus, setTtsStatus] = useState<string | null>(null);
-  const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
+  const ttsSupported = isSpeechSynthesisAvailable();
+  const stopFlagRef = useRef<boolean>(false);
+
+  const activePreset = getVoicePreset(sound.ttsPresetId);
+  const effectivePitch = typeof sound.ttsPitch === 'number' ? sound.ttsPitch : activePreset.pitch;
+  const effectiveRate = typeof sound.ttsRate === 'number' ? sound.ttsRate : activePreset.rate;
 
   useEffect(() => {
     if (!ttsSupported) return;
     const load = () => {
-      const list = window.speechSynthesis.getVoices() || [];
-      setVoices(list);
+      setVoices(window.speechSynthesis.getVoices() || []);
     };
     load();
-    window.speechSynthesis.onvoiceschanged = load;
+    window.speechSynthesis.addEventListener?.('voiceschanged', load);
     return () => {
+      stopFlagRef.current = true;
       window.speechSynthesis.cancel();
-      window.speechSynthesis.onvoiceschanged = null;
+      window.speechSynthesis.removeEventListener?.('voiceschanged', load);
     };
   }, [ttsSupported]);
 
-  const spanishVoices = useMemo(() => {
-    return voices
-      .map((v) => ({ voice: v, score: scoreFemaleSpanishVoice(v) }))
-      .filter((x) => x.score >= 0)
-      .sort((a, b) => b.score - a.score)
-      .map((x) => x.voice);
-  }, [voices]);
+  const spanishVoices = useMemo(() => getSpanishVoices(voices), [voices]);
 
   useEffect(() => {
     if (!sound.ttsVoiceURI && spanishVoices.length > 0) {
-      onUpdateSound({ ttsVoiceURI: spanishVoices[0].voiceURI });
+      const matched = matchVoiceForPreset(voices, activePreset);
+      if (matched) onUpdateSound({ ttsVoiceURI: matched.voiceURI });
     }
-  }, [spanishVoices, sound.ttsVoiceURI, onUpdateSound]);
+  }, [spanishVoices.length, sound.ttsVoiceURI, voices, activePreset, onUpdateSound]);
 
   useEffect(() => {
     return () => {
@@ -146,54 +136,59 @@ export const SonidoTab: React.FC<SonidoTabProps> = ({
     }
   };
 
-  const handleSpeak = () => {
+  const stopNarration = () => {
+    stopFlagRef.current = true;
+    if (ttsSupported) window.speechSynthesis.cancel();
+    setSpeakingMode('none');
+    setActiveSubLineIdx(-1);
+  };
+
+  const handleSpeakText = () => {
     if (!ttsSupported) {
       setTtsStatus('Este navegador no ofrece lectura en voz alta (speechSynthesis).');
       return;
     }
-    if (speaking) {
-      window.speechSynthesis.cancel();
-      setSpeaking(false);
-      setTtsStatus('Lectura detenida.');
+    if (speakingMode === 'text') {
+      stopNarration();
+      setTtsStatus('Narración detenida.');
       return;
     }
     const text = sound.ttsText.trim();
     if (!text) {
-      setTtsStatus('Escribe primero el texto que quieres narrar.');
+      setTtsStatus('Escribe primero el texto que quieres narrar o usa «Narrar subtítulos sincronizados».');
       return;
     }
 
+    stopFlagRef.current = false;
     window.speechSynthesis.cancel();
     const chunks = text.match(/[^.!?\n]+[.!?\n]*/g)?.map((c) => c.trim()).filter(Boolean) || [text];
-    const chosenVoice =
-      spanishVoices.find((v) => v.voiceURI === sound.ttsVoiceURI) || spanishVoices[0] || null;
+    const list = window.speechSynthesis.getVoices() || voices;
+    const chosenVoice = matchVoiceForPreset(list, activePreset, sound.ttsVoiceURI);
 
     let idx = 0;
-    setSpeaking(true);
+    setSpeakingMode('text');
     setTtsStatus(
-      chosenVoice
-        ? `Leyendo con voz: ${chosenVoice.name}`
-        : 'Leyendo con la voz predeterminada en español de tu aparato.'
+      `Leyendo con "${activePreset.label}"${chosenVoice ? ` (${chosenVoice.name})` : ''} · tono ${effectivePitch.toFixed(2)}, vel ${effectiveRate.toFixed(2)}×.`
     );
 
     const speakNext = () => {
-      if (idx >= chunks.length) {
-        setSpeaking(false);
-        setTtsStatus('Narración completada hasta el final.');
+      if (stopFlagRef.current || idx >= chunks.length) {
+        if (!stopFlagRef.current) setTtsStatus('Narración completada hasta el final.');
+        setSpeakingMode('none');
         return;
       }
       const utter = new SpeechSynthesisUtterance(chunks[idx]);
       utter.lang = chosenVoice?.lang || 'es-ES';
       if (chosenVoice) utter.voice = chosenVoice;
-      utter.rate = sound.ttsRate || 1;
-      utter.pitch = 1.05;
+      utter.rate = Math.max(0.7, Math.min(1.35, effectiveRate));
+      utter.pitch = Math.max(0.5, Math.min(2, effectivePitch));
       utter.volume = Math.max(0.1, sound.voiceVolume);
       utter.onend = () => {
         idx += 1;
         speakNext();
       };
       utter.onerror = () => {
-        setSpeaking(false);
+        setSpeakingMode('none');
         setTtsStatus('La narración se interrumpió en este navegador.');
       };
       window.speechSynthesis.speak(utter);
@@ -202,8 +197,68 @@ export const SonidoTab: React.FC<SonidoTabProps> = ({
     speakNext();
   };
 
+  const handleSpeakSyncedSubtitles = () => {
+    if (!ttsSupported) {
+      setTtsStatus('Este navegador no ofrece lectura en voz alta (speechSynthesis).');
+      return;
+    }
+    if (speakingMode === 'subs') {
+      stopNarration();
+      setTtsStatus('Narración sincronizada detenida.');
+      return;
+    }
+    const ordered = [...project.subtitles]
+      .filter((s) => s.text.trim())
+      .sort((a, b) => a.start - b.start);
+
+    if (ordered.length === 0) {
+      setTtsStatus('Añade subtítulos primero en la pestaña Subtítulos para narrarlos línea por línea.');
+      return;
+    }
+
+    stopFlagRef.current = false;
+    window.speechSynthesis.cancel();
+    const list = window.speechSynthesis.getVoices() || voices;
+    const chosenVoice = matchVoiceForPreset(list, activePreset, sound.ttsVoiceURI);
+    let idx = 0;
+    setSpeakingMode('subs');
+
+    const speakLine = () => {
+      if (stopFlagRef.current || idx >= ordered.length) {
+        if (!stopFlagRef.current) setTtsStatus('Todos los subtítulos fueron narrados hasta el final.');
+        setSpeakingMode('none');
+        setActiveSubLineIdx(-1);
+        return;
+      }
+      const line = ordered[idx];
+      setActiveSubLineIdx(idx);
+      onSeek?.(line.start + 0.1);
+      setTtsStatus(`Línea ${idx + 1} de ${ordered.length} (${formatTime(line.start)}): "${line.text}"`);
+
+      const utter = new SpeechSynthesisUtterance(line.text);
+      utter.lang = chosenVoice?.lang || 'es-ES';
+      if (chosenVoice) utter.voice = chosenVoice;
+      utter.rate = Math.max(0.7, Math.min(1.35, effectiveRate));
+      utter.pitch = Math.max(0.5, Math.min(2, effectivePitch));
+      utter.volume = Math.max(0.1, sound.voiceVolume);
+      utter.onend = () => {
+        idx += 1;
+        speakLine();
+      };
+      utter.onerror = () => {
+        setSpeakingMode('none');
+        setActiveSubLineIdx(-1);
+        setTtsStatus('Se interrumpió la lectura sincronizada.');
+      };
+      window.speechSynthesis.speak(utter);
+    };
+
+    speakLine();
+  };
+
   return (
     <div className="space-y-6">
+      {/* 1. Separate volumes */}
       <section className="rounded-2xl border border-[#222735] bg-[#11151E] p-4 space-y-4">
         <div className="flex items-center gap-2">
           <Volume2 className="h-5 w-5 text-[#19D3C5]" />
@@ -259,6 +314,7 @@ export const SonidoTab: React.FC<SonidoTabProps> = ({
         </div>
       </section>
 
+      {/* 2. Music file */}
       <section className="rounded-2xl border border-[#222735] bg-[#11151E] p-4 space-y-3">
         <div className="flex items-center gap-2">
           <Music className="h-5 w-5 text-[#19D3C5]" />
@@ -301,13 +357,118 @@ export const SonidoTab: React.FC<SonidoTabProps> = ({
         )}
       </section>
 
-      <section className="rounded-2xl border border-[#222735] bg-[#11151E] p-4 space-y-3">
+      {/* 3. Voiceover Gallery (9 Spanish styles + real voice count + fine pitch/rate) */}
+      <section className="rounded-2xl border border-[#222735] bg-[#11151E] p-4 space-y-4">
+        <div className="space-y-1">
+          <h3 className="font-display text-lg font-bold text-[#F4F1EA]">
+            Galería de voces en off (español)
+          </h3>
+          <p className="text-xs leading-relaxed text-[#9CA3B5]">
+            Elige el estilo de voz para todo tu video, escucha la muestra y ajusta tono o velocidad.{' '}
+            <strong className="text-[#FFE9A8]">Aviso honesto:</strong> la narración suena en la vista previa; en el archivo exportado va la música (la voz del navegador no se puede grabar directo en todos los navegadores). Si quieres tu voz dentro del video exportado,{' '}
+            <button
+              type="button"
+              onClick={() => micSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+              className="text-[#19D3C5] underline font-semibold"
+            >
+              grábala con micrófono aquí abajo
+            </button>
+            .
+          </p>
+        </div>
+
+        <VoiceGallery
+          selectedPresetId={activePreset.id}
+          selectedVoiceURI={sound.ttsVoiceURI}
+          pitch={effectivePitch}
+          rate={effectiveRate}
+          volume={sound.voiceVolume}
+          onSelectPreset={(preset, matchedURI) =>
+            onUpdateSound({
+              ttsPresetId: preset.id,
+              ttsPitch: preset.pitch,
+              ttsRate: preset.rate,
+              ttsVoiceURI: matchedURI || sound.ttsVoiceURI,
+            })
+          }
+          onChangeVoiceURI={(uri) => onUpdateSound({ ttsVoiceURI: uri })}
+          onChangePitch={(p) => onUpdateSound({ ttsPitch: p })}
+          onChangeRate={(r) => onUpdateSound({ ttsRate: r })}
+        />
+
+        {/* Synced subtitle narration */}
+        <div className="pt-2 border-t border-[#1E2330] space-y-2.5">
+          <button
+            type="button"
+            onClick={handleSpeakSyncedSubtitles}
+            className={`min-h-[50px] w-full flex items-center justify-center gap-2 rounded-2xl px-4 text-sm font-bold transition ${
+              speakingMode === 'subs'
+                ? 'bg-[#D64B4B] text-white'
+                : 'bg-[#F5C542] text-[#090B0F] hover:bg-[#FFD35C]'
+            }`}
+          >
+            {speakingMode === 'subs' ? (
+              <Square className="h-4 w-4 fill-current shrink-0" />
+            ) : (
+              <Subtitles className="h-4 w-4 shrink-0" />
+            )}
+            <span>
+              {speakingMode === 'subs'
+                ? `Detener (línea ${activeSubLineIdx + 1})`
+                : `Narrar subtítulos sincronizados (${project.subtitles.length})`}
+            </span>
+          </button>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-medium text-[#C9CED9]">
+              Texto libre para narración completa
+            </label>
+            <textarea
+              value={sound.ttsText}
+              onChange={(e) => onUpdateSound({ ttsText: e.target.value })}
+              rows={3}
+              placeholder="Escribe aquí lo que quieres que narre la voz elegida..."
+              className="w-full rounded-xl border border-[#262C3C] bg-[#0B0D12] px-3.5 py-3 text-sm text-[#F4F1EA] placeholder:text-[#6B7387] focus:border-[#19D3C5] focus:outline-none"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSpeakText}
+            className={`min-h-[50px] w-full flex items-center justify-center gap-2 rounded-2xl px-4 text-sm font-bold transition ${
+              speakingMode === 'text'
+                ? 'bg-[#D64B4B] text-white'
+                : 'bg-[#19D3C5] text-[#090B0F] hover:bg-[#3CE4D7]'
+            }`}
+          >
+            {speakingMode === 'text' ? (
+              <Square className="h-4 w-4 fill-current shrink-0" />
+            ) : (
+              <Play className="h-4 w-4 fill-current shrink-0" />
+            )}
+            <span>
+              {speakingMode === 'text' ? 'Detener texto' : 'Escuchar texto completo'}
+            </span>
+          </button>
+
+          {ttsStatus && (
+            <p className="text-xs text-[#D8DCE6] bg-[#181D2A] rounded-xl px-3 py-2.5">
+              {ttsStatus}
+            </p>
+          )}
+        </div>
+      </section>
+
+      {/* 4. Microphone recording (goes inside the exported file!) */}
+      <section ref={micSectionRef} className="rounded-2xl border border-[#F5C542]/35 bg-[#11151E] p-4 space-y-3">
         <div className="flex items-center gap-2">
           <Mic className="h-5 w-5 text-[#F5C542]" />
-          <h3 className="font-display text-lg font-bold text-[#F4F1EA]">Grabar tu voz</h3>
+          <h3 className="font-display text-lg font-bold text-[#F4F1EA]">
+            Grabar tu voz con micrófono (sí va en el archivo)
+          </h3>
         </div>
         <p className="text-xs text-[#9CA3B5]">
-          Tu voz grabada sí se mezcla dentro del video exportado cuando el navegador lo permite.
+          Alternativa recomendada: lo que grabes con tu micrófono sí se mezcla dentro del video exportado junto con la música.
         </p>
 
         <button
@@ -343,74 +504,7 @@ export const SonidoTab: React.FC<SonidoTabProps> = ({
           </div>
         )}
       </section>
-
-      <section className="rounded-2xl border border-[#222735] bg-[#11151E] p-4 space-y-3">
-        <div className="space-y-1">
-          <h3 className="font-display text-lg font-bold text-[#F4F1EA]">
-            Narración de mujer en español
-          </h3>
-          <p className="text-xs text-[#9CA3B5]">
-            Lee tu texto hasta el final usando las voces instaladas en tu teléfono o computadora.
-            Nota sincera: el navegador no permite incrustar esta voz sintética automáticamente en el archivo exportado; si la quieres dentro del video, reprodúcela o grábala arriba.
-          </p>
-        </div>
-
-        <textarea
-          value={sound.ttsText}
-          onChange={(e) => onUpdateSound({ ttsText: e.target.value })}
-          rows={3}
-          placeholder="Escribe aquí lo que quieres que lea la narradora..."
-          className="w-full rounded-xl border border-[#262C3C] bg-[#0B0D12] px-3.5 py-3 text-sm text-[#F4F1EA] placeholder:text-[#6B7387] focus:border-[#19D3C5] focus:outline-none"
-        />
-
-        {spanishVoices.length > 0 && (
-          <div className="space-y-1">
-            <label className="block text-xs font-medium text-[#9CA3B5]">Voz en español</label>
-            <select
-              value={sound.ttsVoiceURI}
-              onChange={(e) => onUpdateSound({ ttsVoiceURI: e.target.value })}
-              className="w-full min-h-[44px] rounded-xl border border-[#262C3C] bg-[#0B0D12] px-3 text-sm text-[#F4F1EA]"
-            >
-              {spanishVoices.map((v) => (
-                <option key={v.voiceURI} value={v.voiceURI}>
-                  {v.name} ({v.lang})
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        <div className="space-y-1.5">
-          <div className="flex justify-between text-xs font-medium text-[#C9CED9]">
-            <span>Ritmo de lectura</span>
-            <span className="font-mono tabular-nums text-[#F5C542]">{sound.ttsRate.toFixed(2)}x</span>
-          </div>
-          <input
-            type="range"
-            min={0.75}
-            max={1.25}
-            step={0.05}
-            value={sound.ttsRate}
-            onChange={(e) => onUpdateSound({ ttsRate: Number(e.target.value) })}
-            className="xox-slider w-full"
-          />
-        </div>
-
-        <button
-          type="button"
-          onClick={handleSpeak}
-          className={`min-h-[52px] w-full flex items-center justify-center gap-2 rounded-2xl px-4 text-sm font-bold transition ${
-            speaking ? 'bg-[#D64B4B] text-white' : 'bg-[#19D3C5] text-[#090B0F] hover:bg-[#3CE4D7]'
-          }`}
-        >
-          {speaking ? <Square className="h-4 w-4 fill-current" /> : <Play className="h-4 w-4 fill-current" />}
-          <span>{speaking ? 'Detener narración' : 'Escuchar narración completa'}</span>
-        </button>
-
-        {ttsStatus && (
-          <p className="text-xs text-[#D8DCE6] bg-[#181D2A] rounded-xl px-3 py-2.5">{ttsStatus}</p>
-        )}
-      </section>
     </div>
   );
 };
+

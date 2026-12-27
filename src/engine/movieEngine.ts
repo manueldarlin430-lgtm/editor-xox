@@ -11,6 +11,7 @@ import {
   type SubtitleItem,
   type SubtitleStyle,
 } from '../types';
+import type { VoicePresetId } from './voiceGallery';
 import { SUBTITLE_THEME_PRESETS } from '../templates';
 import {
   AI_SERVERS,
@@ -57,6 +58,7 @@ export interface MovieScene {
   seed: number;
   isOfflineFallback: boolean;
   errorMsg: string | null;
+  voicePresetId?: VoicePresetId;
 }
 
 export interface MovieTemplate {
@@ -1468,6 +1470,9 @@ export function buildProjectFromMovie(params: {
   musicMediaKey: string | null;
   musicLabel: string;
   ttsVoiceURI: string;
+  ttsPresetId?: string;
+  ttsPitch?: number;
+  ttsRate?: number;
 }): ProjectData {
   const fresh = createEmptyProject(params.title.trim() || params.template.movieTitle);
   fresh.templateId = params.template.id;
@@ -1529,6 +1534,9 @@ export function buildProjectFromMovie(params: {
   fresh.sound.musicVolume = 0.32;
   fresh.sound.ttsText = params.scenes.map((s) => s.narration.trim()).filter(Boolean).join(' ');
   fresh.sound.ttsVoiceURI = params.ttsVoiceURI;
+  fresh.sound.ttsPresetId = params.ttsPresetId || 'mujer_suave';
+  fresh.sound.ttsPitch = typeof params.ttsPitch === 'number' ? params.ttsPitch : 1.05;
+  fresh.sound.ttsRate = typeof params.ttsRate === 'number' ? params.ttsRate : 0.96;
 
   return fresh;
 }

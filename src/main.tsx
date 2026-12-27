@@ -5,7 +5,7 @@ import './index.css';
 if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
     navigator.serviceWorker
-      .register('/sw.js')
+      .register('./sw.js', { scope: './' })
       .then((reg) => reg.update().catch(() => undefined))
       .catch(() => undefined);
   });

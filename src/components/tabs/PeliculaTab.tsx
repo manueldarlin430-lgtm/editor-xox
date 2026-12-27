@@ -36,6 +36,13 @@ import {
   type MovieTemplateId,
 } from '../../engine/movieEngine';
 import { AI_SERVERS } from '../../engine/aiImageGenerator';
+import { VoiceGallery } from '../VoiceGallery';
+import {
+  VOICE_PRESETS,
+  getVoicePreset,
+  matchVoiceForPreset,
+  type VoicePresetId,
+} from '../../engine/voiceGallery';
 import {
   detectSupportedExportFormats,
   estimateExportStats,
@@ -109,11 +116,14 @@ export const PeliculaTab: React.FC<PeliculaTabProps> = ({
   const [musicEnabled, setMusicEnabled] = useState<boolean>(true);
   const [musicVolume, setMusicVolume] = useState<number>(0.32);
 
-  // Narration (speechSynthesis)
+  // Narration (speechSynthesis + Voiceover Gallery)
   const [narrationEnabled, setNarrationEnabled] = useState<boolean>(true);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [selectedVoiceURI, setSelectedVoiceURI] = useState<string>('');
-  const [voiceRate, setVoiceRate] = useState<number>(0.98);
+  const [voicePresetId, setVoicePresetId] = useState<VoicePresetId>('ventas');
+  const [voicePitch, setVoicePitch] = useState<number>(1.14);
+  const [voiceRate, setVoiceRate] = useState<number>(1.1);
+  const [showVoiceGallery, setShowVoiceGallery] = useState<boolean>(false);
   const [speechSupported] = useState<boolean>(
     () => typeof window !== 'undefined' && 'speechSynthesis' in window
   );
@@ -246,24 +256,29 @@ export const PeliculaTab: React.FC<PeliculaTabProps> = ({
     }
   }, []);
 
-  const speakText = useCallback(
-    (text: string) => {
-      if (!speechSupported || !narrationEnabled || !text.trim()) return;
+  const speakSceneNarration = useCallback(
+    (scene: MovieScene, forcePlay = false) => {
+      if (!speechSupported || (!narrationEnabled && !forcePlay) || !scene.narration.trim()) return;
       try {
         window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(text);
-        utter.lang = 'es-ES';
-        utter.rate = voiceRate;
-        const all = window.speechSynthesis.getVoices();
-        const chosen =
-          all.find((v) => v.voiceURI === selectedVoiceURI) || pickPreferredSpanishVoice(all);
+        const preset = getVoicePreset(scene.voicePresetId || voicePresetId);
+        const all = window.speechSynthesis.getVoices() || voices;
+        const chosen = matchVoiceForPreset(
+          all,
+          preset,
+          scene.voicePresetId ? undefined : selectedVoiceURI
+        );
+        const utter = new SpeechSynthesisUtterance(scene.narration);
+        utter.lang = chosen?.lang || 'es-ES';
         if (chosen) utter.voice = chosen;
+        utter.pitch = Math.max(0.5, Math.min(2, scene.voicePresetId ? preset.pitch : voicePitch));
+        utter.rate = Math.max(0.7, Math.min(1.35, scene.voicePresetId ? preset.rate : voiceRate));
         window.speechSynthesis.speak(utter);
       } catch {
         // ignore speech failure
       }
     },
-    [speechSupported, narrationEnabled, selectedVoiceURI, voiceRate]
+    [speechSupported, narrationEnabled, voicePresetId, voices, selectedVoiceURI, voicePitch, voiceRate]
   );
 
   // Build lightweight ProjectData snapshot for reusing the exact same Canvas renderer
@@ -548,7 +563,7 @@ export const PeliculaTab: React.FC<PeliculaTabProps> = ({
       const info = getSceneAtTime(cursor);
       if (info && info.scene.id !== spokenSceneIdRef.current) {
         spokenSceneIdRef.current = info.scene.id;
-        speakText(info.scene.narration);
+        speakSceneNarration(info.scene);
       }
 
       if (musicAudioRef.current) {
@@ -568,7 +583,7 @@ export const PeliculaTab: React.FC<PeliculaTabProps> = ({
     totalDuration,
     drawMovieFrame,
     getSceneAtTime,
-    speakText,
+    speakSceneNarration,
     stopPlayback,
     musicEnabled,
     musicVolume,
@@ -831,6 +846,9 @@ export const PeliculaTab: React.FC<PeliculaTabProps> = ({
       musicMediaKey: musicKey,
       musicLabel: template.musicLabel,
       ttsVoiceURI: selectedVoiceURI,
+      ttsPresetId: voicePresetId,
+      ttsPitch: voicePitch,
+      ttsRate: voiceRate,
     });
   };
 
@@ -1274,32 +1292,23 @@ export const PeliculaTab: React.FC<PeliculaTabProps> = ({
               </button>
             </div>
             {speechSupported ? (
-              <>
-                <select
-                  value={selectedVoiceURI}
-                  onChange={(e) => setSelectedVoiceURI(e.target.value)}
-                  className="w-full min-h-[38px] rounded-lg border border-[#2A3142] bg-[#161A25] px-2 text-xs text-[#F4F1EA]"
-                >
-                  {voices.map((v) => (
-                    <option key={v.voiceURI} value={v.voiceURI}>
-                      {v.name} ({v.lang})
-                    </option>
-                  ))}
-                </select>
-                <div className="flex items-center justify-between text-[11px] text-[#9CA3B5]">
-                  <span>Velocidad</span>
-                  <span className="font-mono text-[#F5C542]">{voiceRate.toFixed(2)}×</span>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 text-xs text-[#C9CED9] bg-[#141822] border border-[#252B3B] rounded-lg px-2.5 py-2">
+                  <span className="truncate font-semibold text-[#F4F1EA]">
+                    {getVoicePreset(voicePresetId).label}
+                  </span>
+                  <span className="font-mono text-[10px] text-[#F5C542] shrink-0">
+                    T {voicePitch.toFixed(2)} · V {voiceRate.toFixed(2)}×
+                  </span>
                 </div>
-                <input
-                  type="range"
-                  min={0.75}
-                  max={1.25}
-                  step={0.05}
-                  value={voiceRate}
-                  onChange={(e) => setVoiceRate(Number(e.target.value))}
-                  className="xox-slider w-full"
-                />
-              </>
+                <button
+                  type="button"
+                  onClick={() => setShowVoiceGallery((v) => !v)}
+                  className="min-h-[40px] w-full rounded-xl bg-[#F5C542]/15 border border-[#F5C542]/45 text-xs font-bold text-[#F5C542] hover:bg-[#F5C542]/25 transition"
+                >
+                  {showVoiceGallery ? 'Ocultar galería de voces' : 'Elegir en galería de voces (9)'}
+                </button>
+              </div>
             ) : (
               <p className="text-[11px] text-[#9CA3B5]">
                 Este navegador no incluye síntesis de voz automática. Los subtítulos sí se muestran sincronizados.
@@ -1362,6 +1371,29 @@ export const PeliculaTab: React.FC<PeliculaTabProps> = ({
             </div>
           </div>
         </div>
+        {showVoiceGallery && (
+          <div className="rounded-2xl border border-[#F5C542]/35 bg-[#0E1118] p-3.5 space-y-3">
+            <VoiceGallery
+              compact
+              selectedPresetId={voicePresetId}
+              selectedVoiceURI={selectedVoiceURI}
+              pitch={voicePitch}
+              rate={voiceRate}
+              onSelectPreset={(preset, matchedURI) => {
+                setVoicePresetId(preset.id);
+                setVoicePitch(preset.pitch);
+                setVoiceRate(preset.rate);
+                if (matchedURI) setSelectedVoiceURI(matchedURI);
+              }}
+              onChangeVoiceURI={setSelectedVoiceURI}
+              onChangePitch={setVoicePitch}
+              onChangeRate={setVoiceRate}
+            />
+            <p className="text-[11px] text-[#C8BFA6]">
+              Aviso honesto: la narración automática suena en la vista previa; en el archivo exportado va la música. Si quieres tu voz dentro del archivo, pulsa «Usar como proyecto en el editor» y grábala con micrófono en la pestaña Sonido.
+            </p>
+          </div>
+        )}
       </section>
 
       {/* Step 5: Scene-by-scene approval & editing */}
@@ -1538,6 +1570,35 @@ export const PeliculaTab: React.FC<PeliculaTabProps> = ({
                           </option>
                         ))}
                       </select>
+                    </div>
+                    <div className="col-span-2 flex flex-col gap-1">
+                      <label className="block text-[11px] text-[#9CA3B5]">Voz de esta escena</label>
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          value={sc.voicePresetId || ''}
+                          onChange={(e) =>
+                            updateScene(sc.id, {
+                              voicePresetId: (e.target.value || undefined) as VoicePresetId | undefined,
+                            })
+                          }
+                          className="flex-1 min-w-0 min-h-[40px] rounded-xl border border-[#262C3C] bg-[#0B0D12] px-2 text-xs text-[#F4F1EA]"
+                        >
+                          <option value="">Igual que la película ({getVoicePreset(voicePresetId).label})</option>
+                          {VOICE_PRESETS.map((vp) => (
+                            <option key={vp.id} value={vp.id}>
+                              {vp.label}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => speakSceneNarration(sc, true)}
+                          aria-label="Escuchar voz de esta escena"
+                          className="min-h-[40px] min-w-[40px] rounded-xl border border-[#19D3C5]/45 bg-[#19D3C5]/12 text-[#7EF0E6] flex items-center justify-center shrink-0"
+                        >
+                          <Play className="h-3.5 w-3.5 fill-current" />
+                        </button>
+                      </div>
                     </div>
                     <div className="flex items-center gap-1.5 col-span-2 justify-end">
                       <button

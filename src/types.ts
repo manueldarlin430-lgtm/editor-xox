@@ -188,7 +188,9 @@ export interface SoundSettings {
   voiceVolume: number;
   ttsText: string;
   ttsVoiceURI: string;
+  ttsPresetId?: string;
   ttsRate: number;
+  ttsPitch?: number;
   ttsAutoPreview: boolean;
 }
 
@@ -236,6 +238,11 @@ export function normalizeProject(p: ProjectData): ProjectData {
     subtitleStyle: {
       ...DEFAULT_SUBTITLE_STYLE,
       ...(p.subtitleStyle || {}),
+    },
+    sound: {
+      ...p.sound,
+      ttsPresetId: p.sound?.ttsPresetId || 'mujer_suave',
+      ttsPitch: typeof p.sound?.ttsPitch === 'number' ? p.sound.ttsPitch : 1.12,
     },
   };
 }
@@ -311,7 +318,9 @@ export function createEmptyProject(name = 'Mi nuevo video'): ProjectData {
       voiceVolume: 1,
       ttsText: '',
       ttsVoiceURI: '',
-      ttsRate: 1,
+      ttsPresetId: 'mujer_suave',
+      ttsRate: 0.92,
+      ttsPitch: 1.12,
       ttsAutoPreview: false,
     },
   };

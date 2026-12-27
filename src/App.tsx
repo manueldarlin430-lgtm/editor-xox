@@ -652,7 +652,7 @@ export default function App() {
             className="flex items-center gap-2.5 min-w-0 shrink-0 text-left"
           >
             <img
-              src="/icon.svg"
+              src="./icon.svg"
               alt="Logo EDITOR XOX"
               width={32}
               height={32}
@@ -918,6 +918,10 @@ export default function App() {
                     sound: { ...prev.sound, voiceMediaKey: null, voiceName: '' },
                   }))
                 }
+                onSeek={(t) => {
+                  setIsPlaying(false);
+                  setCurrentTime(t);
+                }}
               />
             )}
 

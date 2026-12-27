@@ -1,12 +1,12 @@
-const CACHE_NAME = 'editor-xox-v7';
+const CACHE_NAME = 'editor-xox-v9';
 const APP_SHELL = [
-  '/',
-  '/index.html',
-  '/manifest.webmanifest',
-  '/icon.svg',
-  '/pwa-192x192.png',
-  '/pwa-512x512.png',
-  '/apple-touch-icon.png',
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './icon.svg',
+  './pwa-192x192.png',
+  './pwa-512x512.png',
+  './apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -43,7 +43,7 @@ self.addEventListener('fetch', (event) => {
       })
       .catch(() =>
         caches.match(request).then((cached) =>
-          cached || (request.mode === 'navigate' ? caches.match('/index.html') : cached)
+          cached || (request.mode === 'navigate' ? caches.match('./index.html') : cached)
         )
       )
   );
